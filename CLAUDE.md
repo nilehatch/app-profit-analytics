@@ -6,6 +6,20 @@ book *Is This Worth Doing?* (`../book-is-this-worth-doing`) and the ENT 402 cour
 Deployed at rconnect.byu.edu/ProfitAnalytics. Built with ChatGPT; its UX lags the
 Claude-built `../app-competition-analytics` and has not yet been brought into line.
 
+## Running it locally
+
+```
+Rscript -e 'shiny::runApp(".", port = 7788, launch.browser = FALSE)'
+```
+
+Dependencies, read from the `library()` calls rather than guessed —
+**bslib · dplyr · DT · ggplot2 · purrr · readr · shiny · shinyjs · shinyWidgets ·
+stringr · tidyr**, plus `scales` and `stats` used namespaced.
+
+`shinyjs` and `shinyWidgets` are loaded but easy to miss: the app binds to its port
+and then returns HTTP 500 on the first request, with the real cause only in the
+console log. A 500 here usually means a missing package, not broken app code.
+
 ## Known issues (found July 2026, none fixed yet)
 
 Priority order:

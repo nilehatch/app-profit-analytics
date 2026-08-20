@@ -51,21 +51,17 @@ Priority order:
    contains such a respondent, so this has never bitten. Fix by giving them a line that
    returns `Q0` at a price of zero and nothing above it, rather than excluding them.
 
-3. **The three R² values are not comparable, and it changes the ranking.** `server.R:727-733`
-   — linear and sigmoid pseudo-R² are on quantity, but the exponential R² is
-   `summary(model)$r.squared` on a fit to `log(quantity)`, i.e. R² in log space. They are
-   shown side by side as if they rank on one scale.
+3. ~~**The three R² values are not comparable.**~~ **Fixed 20 Aug 2026.**
+   `server.R` scored the exponential with `summary(model)$r.squared` on a fit to
+   `log(quantity)`, so it reported how well the logs lined up rather than the fit to
+   quantities. On `muscle_cola_wqq.csv` that showed **0.913** where the quantity-scale
+   figure is **0.607** — displayed second of three when it is last, behind linear's
+   0.970 and sigmoid's 0.993.
 
-   **Quantified 20 Aug 2026 on `muscle_cola_wqq.csv`:** exponential reports **0.913**; on the
-   quantity scale it is **0.607**. Linear is 0.970 and sigmoid 0.993, both already on
-   quantity. So the displayed ranking is sigmoid, *exponential*, linear — and the true
-   ranking is sigmoid, linear, exponential by a wide margin. The exponential is not slightly
-   flattered, it is promoted past a model that beats it by 0.36.
-
-   **The fix already exists in the sibling codebase.** `app-competition-analytics`
-   (`utils/helpers_fit.R`) computes `pseudo_r2(df_pos$Q, yhat)` with `yhat` back-transformed
-   through `exp()`. Port that: back-transform the prediction, then score against observed
-   quantity, exactly as the sigmoid branch already does two lines above.
+   Now every model is scored through `predict_func`, which back-transforms where the
+   fit was done on another scale. Linear is unchanged at 0.9696, sigmoid unchanged at
+   0.9932, exponential corrected from 0.9130 to 0.6074. `RMSE` had always been computed
+   this way, so only R² was inconsistent with the panel it sits in.
 
 ## Note
 

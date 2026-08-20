@@ -737,12 +737,22 @@ server <- function(input, output, session) {
       }
     )
     
-    r2 <- if (model_type == "Sigmoid") {
-      y_obs <- tb$quantity
+    # Score every model on the QUANTITY scale, using predict_func, which
+    # back-transforms where the fit was done on something else.
+    #
+    # This used to read summary(model)$r.squared for anything but the sigmoid.
+    # For Linear that is the same number. For Exponential it is not: the model
+    # is lm(log(quantity) ~ price), so summary() reports how well the LOGS line
+    # up, which runs far higher than the fit to actual quantities and is not
+    # comparable to the other two. On muscle_cola_wqq.csv it showed 0.913 where
+    # the quantity-scale figure is 0.607 — displayed second of three when it is
+    # last by a wide margin. RMSE below was always computed this way; only R2
+    # was inconsistent with it.
+    r2 <- {
+      y_obs  <- tb$quantity
       y_pred <- predict_func(tb$price)
-      1 - sum((y_obs - y_pred)^2) / sum((y_obs - mean(y_obs))^2)
-    } else {
-      summary(model)$r.squared
+      ss_tot <- sum((y_obs - mean(y_obs))^2)
+      if (ss_tot == 0) NA_real_ else 1 - sum((y_obs - y_pred)^2) / ss_tot
     }
     
     list(

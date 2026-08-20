@@ -583,9 +583,11 @@ server <- function(input, output, session) {
       qpm  <- suppressWarnings(readr::parse_number(as.character(df[[input$hm_q_at_pmax_col]])))
       q0   <- suppressWarnings(readr::parse_number(as.character(df[[input$hm_q0_col]])))
       
+      # Must match the filter in transformedDemand() exactly. This is a second
+      # copy of that rule and the two silently disagreed once already.
       base <- tibble(P_max = p_max, Q_at_Pmax = qpm, Q0 = q0) |>
         filter(!is.na(P_max), !is.na(Q_at_Pmax), !is.na(Q0)) |>
-        filter(P_max > 0, Q0 >= 0, Q_at_Pmax >= 0)
+        filter(P_max >= 0, Q0 >= 0, Q_at_Pmax >= 0)
       
       out <- c(out, list(
         anchors_cols = paste(input$hm_q0_col, input$hm_pmax_col, input$hm_q_at_pmax_col, sep = ", "),

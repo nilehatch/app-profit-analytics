@@ -264,9 +264,11 @@ ui <- page_fluid(
               
               hr(),
               
-              numericInput("market_size", "Target market size (N)", value = 10000, min = 1, step = 100),
-              sliderInput("adoption_rate", "Adoption / penetration (0–100%)",
-                          min = 0, max = 100, value = 100, step = 1),
+              numericInput("market_size", "Reachable population (N)", value = 10000, min = 1, step = 100),
+              helpText("Everyone you could find, contact, earn trust from, and serve again ",
+                       "next period at a cost you can carry \u2014 not everyone with the problem. ",
+                       "Do not discount it by an adoption rate: the demand curve already says ",
+                       "what share of these people buy at each price."),
               
               hr(),
               actionButton("next_1d", "Confirm costs & scale", class = "btn btn-primary w-100")

@@ -72,7 +72,7 @@ server <- function(input, output, session) {
   observeEvent(
     list(
       input$fixed_cost, input$variable_cost,
-      input$market_size, input$adoption_rate,
+      input$market_size,
       input$toggle_cost_structure,
       if (isTRUE(input$toggle_cost_structure)) input$fixed_cost2 else NULL,
       if (isTRUE(input$toggle_cost_structure)) input$variable_cost2 else NULL
@@ -88,7 +88,6 @@ server <- function(input, output, session) {
     req(is.finite(as.numeric(input$fixed_cost)), as.numeric(input$fixed_cost) >= 0)
     req(is.finite(as.numeric(input$variable_cost)), as.numeric(input$variable_cost) >= 0)
     req(is.finite(as.numeric(input$market_size)), as.numeric(input$market_size) > 0)
-    req(is.finite(as.numeric(input$adoption_rate)), as.numeric(input$adoption_rate) >= 0, as.numeric(input$adoption_rate) <= 100)
     
     costsDirty(FALSE)
     step1dConfirmed(TRUE)
@@ -1064,7 +1063,7 @@ server <- function(input, output, session) {
                      tags$li(tags$b("Demand model not fitted yet:"), 
                              " Choose a model form and confirm Step 1C."),
                      tags$li(tags$b("Scale factor not valid:"), 
-                             " Check market size, adoption rate, and respondent count."),
+                             " Check reachable population and respondent count."),
                      tags$li(tags$b("Profit grid not computing:"), 
                              " Ensure upstream steps are confirmed.")
                    )
@@ -1307,10 +1306,10 @@ server <- function(input, output, session) {
   })
   
   output$scale_summary_box <- renderUI({
-    req(respondentCount(), input$market_size, input$adoption_rate)
+    req(respondentCount(), input$market_size)
     n <- respondentCount()
-    effN <- input$market_size * (input$adoption_rate/100)
-    sf <- effN / n
+    N <- as.numeric(input$market_size)
+    sf <- N / n
     
     bslib::card(
       bslib::card_header("Scale summary"),
@@ -1318,10 +1317,10 @@ server <- function(input, output, session) {
         div(class="d-flex justify-content-between",
             div(class="text-muted","Respondents (n)"), div(strong(n))),
         div(class="d-flex justify-content-between",
-            div(class="text-muted","Effective market (N × adoption)"),
-            div(strong(round(effN, 0)))),
+            div(class="text-muted","Reachable population (N)"),
+            div(strong(round(N, 0)))),
         div(class="d-flex justify-content-between",
-            div(class="text-muted","Scale factor (effective market / n)"),
+            div(class="text-muted","Scale factor (N / n)"),
             div(strong(round(sf, 3))))
       )
     )
@@ -1456,7 +1455,7 @@ server <- function(input, output, session) {
   
   # B. Scale is applied here (not inside demand fitting)
   scaleFactor <- reactive({
-    req(transformedDemand(), input$market_size, input$adoption_rate)
+    req(transformedDemand(), input$market_size)
     tb <- transformedDemand()
     
     # "sample size" interpretation:
@@ -1466,15 +1465,19 @@ server <- function(input, output, session) {
     try(n_resp <- nrow(rawData()), silent = TRUE)
     if (!is.finite(n_resp) || n_resp <= 0) n_resp <- max(1, nrow(tb))
     
+    # N is the REACHABLE population, already filtered by access. Do not
+    # multiply it by an adoption or penetration rate: the estimated demand
+    # curve already says what share of these people buy at each price, so an
+    # exogenous rate applies that share twice and reinstates the
+    # market-size-times-guessed-percentage reasoning the method replaces.
     N <- as.numeric(input$market_size)
-    a <- as.numeric(input$adoption_rate) / 100
     
     validate(
       need(is.finite(N) && N > 0, "Target market size must be > 0."),
       need(is.finite(a) && a >= 0 && a <= 1, "Adoption rate must be between 0 and 100%.")
     )
     
-    (N * a) / n_resp
+    N / n_resp
   })
   
   # C. Profit grid (canonical table: price, q_sample, q_market, revenue, cost, profit)
@@ -1609,7 +1612,7 @@ server <- function(input, output, session) {
     sf <- tryCatch(scaleFactor(), error = function(e) NA_real_)
     if (!is.finite(sf) || sf <= 0) {
 #      issues <- c(issues, "Finish Step 1D: scale factor not valid (check market size, adoption, respondent count).")
-      issues <- c(issues, "Scale factor is not valid (check target market population size, adoption rate, data respondent count).")      
+      issues <- c(issues, "Scale factor is not valid (check reachable population and respondent count).")      
     }
     
     g <- tryCatch(profitGrid(), error = function(e) NULL)
@@ -2148,7 +2151,7 @@ maxProfitUnderFn <- function(
     req(demandFit())
     req(profitGrid())        # ensures price grid exists
     req(scaleFactor())
-    req(input$fixed_cost, input$variable_cost, input$market_size, input$adoption_rate)
+    req(input$fixed_cost, input$variable_cost, input$market_size)
     
 #    validate(need(is.function(maxProfitUnderFn), "Internal error: maxProfitUnderFn not defined as a function."))
     
@@ -2159,7 +2162,7 @@ maxProfitUnderFn <- function(
     sf0 <- scaleFactor()
     F0 <- input$fixed_cost
     VC0 <- input$variable_cost
-    adopt0 <- input$adoption_rate
+    N0 <- as.numeric(input$market_size)
     
     s <- stressSettings()
     
@@ -2176,18 +2179,18 @@ maxProfitUnderFn <- function(
     pi_f_lo <- maxProfitUnderFn(fit, Pgrid, F0 * m_f["lo"], VC0, sf0)
     pi_f_hi <- maxProfitUnderFn(fit, Pgrid, F0 * m_f["hi"], VC0, sf0)
     
-    # 3) Adoption/scale shock (changes effective market size)
+    # 3) Reachable-population shock. Formerly an adoption shock, which moved a
+    # rate that no longer exists; the honest version of the same question is
+    # "what if my estimate of who I can reach is wrong."
     m_a <- lohi(s$adopt_pct)
-    # clamp adoption into [0,100]
-    adopt_lo <- max(0, min(100, adopt0 * m_a["lo"]))
-    adopt_hi <- max(0, min(100, adopt0 * m_a["hi"]))
+    N_lo <- max(1, N0 * m_a["lo"])
+    N_hi <- max(1, N0 * m_a["hi"])
     
-    # recompute scaleFactor with changed adoption (but same respondentCount)
     n <- respondentCount()
     validate(need(n > 0, "No respondents available for scaling in robustness."))
     
-    sf_adopt_lo <- (input$market_size * (adopt_lo/100)) / n
-    sf_adopt_hi <- (input$market_size * (adopt_hi/100)) / n
+    sf_adopt_lo <- N_lo / n
+    sf_adopt_hi <- N_hi / n
     
     pi_a_lo <- maxProfitUnderFn(fit, Pgrid, F0, VC0, sf_adopt_lo)
     pi_a_hi <- maxProfitUnderFn(fit, Pgrid, F0, VC0, sf_adopt_hi)

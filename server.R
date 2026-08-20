@@ -1475,8 +1475,7 @@ server <- function(input, output, session) {
     N <- as.numeric(input$market_size)
     
     validate(
-      need(is.finite(N) && N > 0, "Target market size must be > 0."),
-      need(is.finite(a) && a >= 0 && a <= 1, "Adoption rate must be between 0 and 100%.")
+      need(is.finite(N) && N > 0, "Reachable population must be greater than 0.")
     )
     
     N / n_resp

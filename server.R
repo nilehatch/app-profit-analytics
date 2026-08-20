@@ -435,7 +435,12 @@ server <- function(input, output, session) {
     
     base <- dplyr::tibble(P_max = p_max, Q_at_Pmax = q_pmax, Q0 = q0) |>
       dplyr::filter(!is.na(P_max), !is.na(Q_at_Pmax), !is.na(Q0)) |>
-      dplyr::filter(P_max > 0, Q0 >= 0, Q_at_Pmax >= 0)
+      # P_max >= 0, not > 0. A respondent who would take Q0 units if the product
+      # were free but will pay nothing for it is a coherent answer, not bad data:
+      # they belong in the curve at a price of zero and nowhere above it. They
+      # cannot carry a slope — (Q_at_Pmax - Q0)/P_max divides by zero — so the
+      # loop below gives them a flat contribution instead of a line.
+      dplyr::filter(P_max >= 0, Q0 >= 0, Q_at_Pmax >= 0)
     
     validate(
       need(nrow(base) >= 3, "Need at least 3 valid respondents after cleaning."),
@@ -449,7 +454,9 @@ server <- function(input, output, session) {
     # then drops to 0 for prices > Pmax.
     indiv <- base |>
       dplyr::mutate(id = dplyr::row_number(),
-                    slope = (Q_at_Pmax - Q0) / P_max,
+                    slope = dplyr::if_else(P_max > 0,
+                                           (Q_at_Pmax - Q0) / P_max,
+                                           NA_real_),
                     intercept = Q0) |>
       dplyr::select(id, P_max, slope, intercept)
     
@@ -457,6 +464,10 @@ server <- function(input, output, session) {
       q_sum <- sum(purrr::map_dbl(seq_len(nrow(indiv)), function(i) {
         Pmax_i <- indiv$P_max[i]
         if (P > Pmax_i) return(0)
+        
+        # Would take some if free, will pay nothing: no slope exists, so they
+        # contribute their free-price quantity at P = 0 and nothing above it.
+        if (Pmax_i == 0) return(max(0, indiv$intercept[i]))
         
         # Linear between 0 and Pmax_i
         q <- indiv$intercept[i] + indiv$slope[i] * P
